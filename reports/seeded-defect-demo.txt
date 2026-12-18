@@ -1,0 +1,24 @@
+Seeded defect: cumulative refund check replaced with single-refund amount check.
+Case: TC-025 | Risk: R05 | Intentional fault in temporary copy only.
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________ RefundTests.test_over_refund_rejected_without_mutation ____________
+
+self = <tests.test_refunds.RefundTests testMethod=test_over_refund_rejected_without_mutation>
+
+    @case("TC-025", "R05")
+    def test_over_refund_rejected_without_mutation(self):
+        payment_id = self.payment(amount=1000)["id"]
+        self.assertEqual(self.refund(payment_id, 400)[0], 201)
+>       self.error(self.refund(payment_id, 601), 409, "REFUND_EXCEEDS_AVAILABLE")
+
+tests/test_refunds.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/helpers.py:89: in error
+    self.assertEqual(status, expected_status, data)
+E   AssertionError: 201 != 409 : {'id': 'af3ccad6e476493ab0029a5efb78a7db', 'payment_id': '7d83b306421644ea9440eec9e5d9997e', 'amount_minor': 601, 'status': 'SUCCEEDED'}
+=========================== short test summary info ============================
+FAILED tests/test_refunds.py::RefundTests::test_over_refund_rejected_without_mutation
+1 failed in 0.12s
+
+RESULT: Seeded defect detected; expected 409 but received 201.

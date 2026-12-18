@@ -1,0 +1,10 @@
+risk_id,risk,likelihood,impact,score,priority,mitigation,owner
+R01,Successful transaction recorded with incorrect status,3,5,15,High,Payment lifecycle and contract checks,QA
+R02,Wrong amount or currency accepted,4,5,20,Critical,Exact integer minor units and input boundary checks,QA
+R03,Duplicate payment due to retry or repeated order,5,5,25,Critical,Idempotency and unique order plus concurrency checks,QA
+R04,Gateway outcome unknown or incorrectly reconciled,4,5,20,Critical,Pending state and repeatable reconciliation checks,QA
+R05,Duplicate or excessive refunds,4,5,20,Critical,Refund balance and idempotency checks including concurrency,QA
+R06,Unauthorized or cross-merchant access,4,5,20,Critical,Auth and ownership checks on all financial routes,QA
+R07,Malformed request or sensitive field exposure,3,4,12,High,API validation and public response schema checks,QA
+R08,Lost data or race conditions across retries and restarts,3,5,15,High,SQLite persistence and bounded concurrent requests,QA
+R09,API health endpoint not reachable or unhealthy response,2,3,6,Medium,HTTP health smoke probe,QA

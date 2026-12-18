@@ -1,0 +1,704 @@
+{
+  "info": {
+    "name": "Payment QA Lab \u2014 Local Sandbox",
+    "description": "Start the local API, then run requests in numbered order. All tokens and payment outcomes are fake.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "token_a",
+      "value": "merchant-a-demo-token"
+    },
+    {
+      "key": "token_b",
+      "value": "merchant-b-demo-token"
+    },
+    {
+      "key": "run_id",
+      "value": ""
+    },
+    {
+      "key": "payment_id",
+      "value": ""
+    },
+    {
+      "key": "refund_id",
+      "value": ""
+    },
+    {
+      "key": "pending_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Health / new run",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/health"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"run_id\", Date.now().toString() + \"-\" + Math.floor(Math.random() * 100000));",
+              "pm.collectionVariables.unset(\"payment_id\");",
+              "pm.collectionVariables.unset(\"refund_id\");",
+              "pm.collectionVariables.unset(\"pending_id\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"Health is ok\", () => pm.expect(data.status).to.eql(\"ok\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Create approved payment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pay-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"order-{{run_id}}\",\n  \"amount_minor\": 10000,\n  \"currency\": \"INR\",\n  \"gateway_scenario\": \"approve\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const data = pm.response.json();",
+              "pm.test(\"Successful payment\", () => pm.expect(data.status).to.eql(\"SUCCEEDED\"));",
+              "pm.test(\"Exact amount\", () => pm.expect(data.amount_minor).to.eql(10000));",
+              "if (data.id) pm.collectionVariables.set(\"payment_id\", data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Identical payment retry",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pay-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"order-{{run_id}}\",\n  \"amount_minor\": 10000,\n  \"currency\": \"INR\",\n  \"gateway_scenario\": \"approve\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"Same payment ID\", () => pm.expect(data.id).to.eql(pm.collectionVariables.get(\"payment_id\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Changed amount with same key",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pay-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"order-{{run_id}}\",\n  \"amount_minor\": 9999,\n  \"currency\": \"INR\",\n  \"gateway_scenario\": \"approve\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "const data = pm.response.json();",
+              "pm.test(\"Expected error code\", () => pm.expect(data.error.code).to.eql(\"IDEMPOTENCY_CONFLICT\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Repeated order with new key",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "other-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"order-{{run_id}}\",\n  \"amount_minor\": 10000,\n  \"currency\": \"INR\",\n  \"gateway_scenario\": \"approve\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "const data = pm.response.json();",
+              "pm.test(\"Expected error code\", () => pm.expect(data.error.code).to.eql(\"ORDER_ALREADY_EXISTS\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Cross-merchant lookup blocked",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_b}}"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{payment_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "const data = pm.response.json();",
+              "pm.test(\"Expected error code\", () => pm.expect(data.error.code).to.eql(\"NOT_FOUND\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Missing auth",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/payments/{{payment_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "const data = pm.response.json();",
+              "pm.test(\"Expected error code\", () => pm.expect(data.error.code).to.eql(\"UNAUTHORIZED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Partial refund",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "refund-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{payment_id}}/refunds",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount_minor\": 2500\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const data = pm.response.json();",
+              "pm.test(\"Refund exact amount\", () => pm.expect(data.amount_minor).to.eql(2500));",
+              "if (data.id) pm.collectionVariables.set(\"refund_id\", data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Refund retry",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "refund-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{payment_id}}/refunds",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount_minor\": 2500\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"Same refund ID\", () => pm.expect(data.id).to.eql(pm.collectionVariables.get(\"refund_id\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Excessive cumulative refund",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "excess-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{payment_id}}/refunds",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount_minor\": 7501\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "const data = pm.response.json();",
+              "pm.test(\"Expected error code\", () => pm.expect(data.error.code).to.eql(\"REFUND_EXCEEDS_AVAILABLE\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Verify refund balance",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{payment_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"No double refund\", () => pm.expect(data.refunded_amount_minor).to.eql(2500));",
+              "pm.test(\"Partial refund state\", () => pm.expect(data.refund_status).to.eql(\"PARTIAL\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Refund remaining",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "remain-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{payment_id}}/refunds",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount_minor\": 7500\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const data = pm.response.json();",
+              "pm.test(\"Refund amount\", () => pm.expect(data.amount_minor).to.eql(7500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Verify full refund",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{payment_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"Total refunded\", () => pm.expect(data.refunded_amount_minor).to.eql(10000));",
+              "pm.test(\"Fully refunded\", () => pm.expect(data.refund_status).to.eql(\"FULL\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Simulate unknown outcome",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pending-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"pending-{{run_id}}\",\n  \"amount_minor\": 10000,\n  \"currency\": \"INR\",\n  \"gateway_scenario\": \"timeout_success\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const data = pm.response.json();",
+              "pm.test(\"Pending state\", () => pm.expect(data.status).to.eql(\"PENDING\"));",
+              "if (data.id) pm.collectionVariables.set(\"pending_id\", data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 Retry pending request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pending-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"pending-{{run_id}}\",\n  \"amount_minor\": 10000,\n  \"currency\": \"INR\",\n  \"gateway_scenario\": \"timeout_success\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"Same payment ID\", () => pm.expect(data.id).to.eql(pm.collectionVariables.get(\"pending_id\")));",
+              "pm.test(\"Still pending\", () => pm.expect(data.status).to.eql(\"PENDING\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Reconcile pending outcome",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{pending_id}}/reconcile"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"Final success\", () => pm.expect(data.status).to.eql(\"SUCCEEDED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Reconcile again",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          }
+        ],
+        "url": "{{base_url}}/payments/{{pending_id}}/reconcile"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test(\"Same ID\", () => pm.expect(data.id).to.eql(pm.collectionVariables.get(\"pending_id\")));",
+              "pm.test(\"Final state stable\", () => pm.expect(data.status).to.eql(\"SUCCEEDED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Reject invalid amount",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_a}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "invalid-{{run_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"invalid-{{run_id}}\",\n  \"amount_minor\": 0,\n  \"currency\": \"INR\",\n  \"gateway_scenario\": \"approve\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const data = pm.response.json();",
+              "pm.test(\"Expected error code\", () => pm.expect(data.error.code).to.eql(\"INVALID_REQUEST\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
